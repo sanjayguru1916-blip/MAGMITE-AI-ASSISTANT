@@ -43,6 +43,10 @@ jobs:
         run: |
           npm install --legacy-peer-deps --no-audit --no-fund
 
+      - name: Install missing Recharts dependency
+        run: |
+          npm install react-is@19.0.0 --no-save --legacy-peer-deps --no-audit --no-fund
+
       - name: Build web assets and sync Android
         run: |
           npm run android:sync-assets
