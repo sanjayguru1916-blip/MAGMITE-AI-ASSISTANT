@@ -25,9 +25,7 @@ jobs:
       - name: Restore MAGMITE ZIP
         run: |
           cat MAGMITE_SOURCE.part01 MAGMITE_SOURCE.part02 > remix-magmite.zip
-
           echo "e36ccdde68ce7dbc98955a401d75a1b8c41e2ac0898d17b60f676c1ec441bec9  remix-magmite.zip" | sha256sum -c -
-
           unzip -t remix-magmite.zip
           mkdir restored
           unzip -q remix-magmite.zip -d restored
@@ -36,6 +34,46 @@ jobs:
         run: |
           cp -a restored/. .
           rm -rf restored remix-magmite.zip
+
+      - name: Fix Bluetooth Kotlin constants
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/src/main/java/com/magmite/assistant/MagmiteBluetoothBatteryMonitor.kt")
+          s = p.read_text()
+
+          a = "BluetoothA2dp.ACTION_ACTIVE_DEVICE_CHANGED"
+          h = "BluetoothHeadset.ACTION_ACTIVE_DEVICE_CHANGED"
+
+          if s.count(a) != 2 or s.count(h) != 2:
+              raise SystemExit("Unexpected Bluetooth action references. Source was not changed.")
+
+          s = s.replace(a, "ACTION_A2DP_ACTIVE_DEVICE_CHANGED")
+          s = s.replace(h, "ACTION_HEADSET_ACTIVE_DEVICE_CHANGED")
+
+          anchor = re.compile(
+              r'(?m)^(\s*)private const val ACTION_LE_AUDIO_ACTIVE_DEVICE_CHANGED\s*=\s*"android\.bluetooth\.action\.LE_AUDIO_ACTIVE_DEVICE_CHANGED"\s*$'
+          )
+
+          if len(anchor.findall(s)) != 1:
+              raise SystemExit("Could not locate Bluetooth companion object constant insertion point.")
+
+          def add_constants(m):
+              indent = m.group(1)
+              return (
+                  f'{indent}private const val ACTION_A2DP_ACTIVE_DEVICE_CHANGED =\n'
+                  f'{indent}    "android.bluetooth.a2dp.profile.action.ACTIVE_DEVICE_CHANGED"\n\n'
+                  f'{indent}private const val ACTION_HEADSET_ACTIVE_DEVICE_CHANGED =\n'
+                  f'{indent}    "android.bluetooth.headset.profile.action.ACTIVE_DEVICE_CHANGED"\n\n'
+                  f'{m.group(0)}'
+              )
+
+          s = anchor.sub(add_constants, s, count=1)
+          p.write_text(s)
+          print("Bluetooth Kotlin constants patched successfully.")
+          PY
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -62,13 +100,8 @@ jobs:
 
       - name: Configure Android SDK
         run: |
-          echo "Android SDK location:"
-          echo "$ANDROID_HOME"
-
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
-
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0"
