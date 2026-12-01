@@ -21,10 +21,7 @@ jobs:
       - name: Restore original MAGMITE ZIP
         run: |
           cat MAGMITE_SOURCE.part01 MAGMITE_SOURCE.part02 > remix-magmite.zip
-
-          echo "Checking ZIP SHA256..."
           echo "e36ccdde68ce7dbc98955a401d75a1b8c41e2ac0898d17b60f676c1ec441bec9  remix-magmite.zip" | sha256sum -c -
-
           unzip -t remix-magmite.zip
           mkdir -p restored
           unzip -q remix-magmite.zip -d restored
@@ -61,11 +58,18 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: latest
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
           accept-android-sdk-licenses: true
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install "platform-tools"
+          sdkmanager --install "platforms;android-35"
+          sdkmanager --install "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
 
       - name: Build MAGMITE Debug APK
         working-directory: android
