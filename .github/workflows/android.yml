@@ -1,37 +1,76 @@
-name: MAGMITE APK
+name: MAGMITE Android APK Build
 
-on: [workflow_dispatch]
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
- build:
-  runs-on: ubuntu-latest
-  steps:
-  - uses: actions/checkout@v4
+  build:
+    name: Restore MAGMITE and Build APK
+    runs-on: ubuntu-latest
 
-  - name: Extract project
-    run: unzip -o MAGMITE-AI-Voice-Reply-Fixed.zip -d project
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Check extracted files
-    run: |
-      echo "=== PROJECT FILES ==="
-      find project -maxdepth 4 -type f | head -100
+      - name: Restore original MAGMITE ZIP
+        run: |
+          cat MAGMITE_SOURCE.part01 MAGMITE_SOURCE.part02 > remix-magmite.zip
 
-  - name: Set up Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: "17"
+          echo "Checking ZIP integrity..."
+          echo "e36ccdde68ce7dbc98955a401d75a1b8c41e2ac0898d17b60f676c1ec441bec9  remix-magmite.zip" | sha256sum -c -
 
-  - name: Set up Gradle
-    uses: gradle/actions/setup-gradle@v4
+          unzip -t remix-magmite.zip
+          unzip -q remix-magmite.zip -d restored
 
-  - name: Build APK
-    run: |
-      cd "$(dirname "$(find project -type f -name settings.gradle.kts -print -quit)")"
-      gradle assembleDebug --no-daemon
+      - name: Copy project files
+        run: |
+          cp -a restored/. .
+          rm -rf restored
+          rm -f remix-magmite.zip
 
-  - name: Upload APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: MAGMITE-APK
-      path: project/**/app/build/outputs/apk/debug/*.apk
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies and sync Android assets
+        run: |
+          npm install --no-audit --no-fund
+          npm run android:sync-assets
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build MAGMITE Debug APK
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Upload MAGMITE APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MAGMITE-DEBUG-APK
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          
